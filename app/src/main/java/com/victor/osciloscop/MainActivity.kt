@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -97,9 +98,14 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0F172A"))
             setPadding(12, 8, 12, 8)
+            fitsSystemWindows = true
         }
 
         // Top bar
+        val topScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+        }
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -136,6 +142,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Bottom controls
+        val botScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
         val botBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -161,9 +170,11 @@ class MainActivity : AppCompatActivity() {
             btnTb, btnTrigSrc, btnTrigEdge
         ).forEach { botBar.addView(it) }
 
-        root.addView(topBar)
+        topScroll.addView(topBar)
+        botScroll.addView(botBar)
+        root.addView(topScroll)
         root.addView(scopeView)
-        root.addView(botBar)
+        root.addView(botScroll)
         setContentView(root)
 
         usbReader = UsbOscReader(
@@ -310,7 +321,11 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor(bgHex))
-            setPadding(14, 6, 14, 6)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(18, 10, 18, 10)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
