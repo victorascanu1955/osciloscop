@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -621,14 +622,42 @@ class MainActivity : AppCompatActivity() {
         val btnNext = makeBtn(">", "#242B38").apply {
             layoutParams = LinearLayout.LayoutParams(dp(34), dp(30)).apply { setMargins(dp(2), 0, 0, 0) }
         }
-        btnPrev.setOnClickListener { valTv.text = onPrev() }
-        btnNext.setOnClickListener { valTv.text = onNext() }
+        attachAutoRepeat(btnPrev) { valTv.text = onPrev() }
+        attachAutoRepeat(btnNext) { valTv.text = onNext() }
 
         row.addView(lbl)
         row.addView(btnPrev)
         row.addView(valTv)
         row.addView(btnNext)
         return row
+    }
+
+    private fun attachAutoRepeat(btn: Button, step: () -> Unit) {
+        val repeatRunnable = object : Runnable {
+            override fun run() {
+                step()
+                handler.postDelayed(this, 85L)
+            }
+        }
+        btn.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    v.isPressed = true
+                    handler.removeCallbacks(repeatRunnable)
+                    step()
+                    handler.postDelayed(repeatRunnable, 350L)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    handler.removeCallbacks(repeatRunnable)
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun makeBtn(label: String, bgHex: String): Button {
