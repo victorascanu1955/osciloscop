@@ -62,9 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var tbIdx = 1
 
     private var genEnabled = false
-    private val genFreqs = intArrayOf(10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000)
-    private val genFreqLabels = arrayOf("10Hz", "20Hz", "50Hz", "100Hz", "200Hz", "500Hz", "1kHz", "2kHz", "5kHz", "10kHz", "20kHz", "50kHz", "100kHz")
-    private var genFreqIdx = 6
+    private var genFreqHz = 1000
     private var genDutyPct = 50
 
     private val handler = Handler(Looper.getMainLooper())
@@ -190,13 +188,13 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeRow(btnCh1, btnCh1Ac, btnCh1Probe))
 
         val ch1VRow = makeStepperRow("V/div:", "1.0V", "#00E676",
-            onPrev = {
+            onPrev = { _ ->
                 if (ch1VIdx > 0) ch1VIdx--
                 scopeView.ch1VDiv = vDivSteps[ch1VIdx]
                 scopeView.invalidate()
                 "${vDivSteps[ch1VIdx]}V"
             },
-            onNext = {
+            onNext = { _ ->
                 if (ch1VIdx < vDivSteps.size - 1) ch1VIdx++
                 scopeView.ch1VDiv = vDivSteps[ch1VIdx]
                 scopeView.invalidate()
@@ -213,13 +211,13 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeRow(btnCh2, btnCh2Ac, btnCh2Probe))
 
         val ch2VRow = makeStepperRow("V/div:", "1.0V", "#38BDF8",
-            onPrev = {
+            onPrev = { _ ->
                 if (ch2VIdx > 0) ch2VIdx--
                 scopeView.ch2VDiv = vDivSteps[ch2VIdx]
                 scopeView.invalidate()
                 "${vDivSteps[ch2VIdx]}V"
             },
-            onNext = {
+            onNext = { _ ->
                 if (ch2VIdx < vDivSteps.size - 1) ch2VIdx++
                 scopeView.ch2VDiv = vDivSteps[ch2VIdx]
                 scopeView.invalidate()
@@ -231,14 +229,14 @@ class MainActivity : AppCompatActivity() {
         // --- BAZA DE TIMP & TRIGGER ---
         sidePanel.addView(makeSectionTitle("TIMP & TRIGGER", "#F59E0B"))
         val tbRow = makeStepperRow("Timp:", "500us", "#E2E8F0",
-            onPrev = {
+            onPrev = { _ ->
                 if (tbIdx > 0) tbIdx--
                 scopeView.timePerDivSec = tbSecs[tbIdx]
                 usbReader.sendCommand(tbCmds[tbIdx].toByteArray())
                 scopeView.invalidate()
                 tbLabels[tbIdx]
             },
-            onNext = {
+            onNext = { _ ->
                 if (tbIdx < tbLabels.size - 1) tbIdx++
                 scopeView.timePerDivSec = tbSecs[tbIdx]
                 usbReader.sendCommand(tbCmds[tbIdx].toByteArray())
@@ -253,12 +251,12 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeRow(btnTrigSrc, btnTrigEdge))
 
         val trigLvlRow = makeStepperRow("Nivel:", "0.00V", "#F59E0B",
-            onPrev = {
+            onPrev = { _ ->
                 scopeView.trigLevelV = max(-5.0f, scopeView.trigLevelV - 0.25f)
                 scopeView.invalidate()
                 String.format("%.2fV", scopeView.trigLevelV)
             },
-            onNext = {
+            onNext = { _ ->
                 scopeView.trigLevelV = min(5.0f, scopeView.trigLevelV + 0.25f)
                 scopeView.invalidate()
                 String.format("%.2fV", scopeView.trigLevelV)
@@ -271,28 +269,42 @@ class MainActivity : AppCompatActivity() {
         val btnGenD9 = makeBtn("Gen D9: OFF", "#334155")
         sidePanel.addView(makeRow(btnGenD9))
 
-        val genFreqRow = makeStepperRow("Frecv:", genFreqLabels[genFreqIdx], "#FBBF24",
-            onPrev = {
-                if (genFreqIdx > 0) genFreqIdx--
+        val genFreqRow = makeStepperRow("Frecv:", formatGenFreq(genFreqHz), "#FBBF24",
+            onPrev = { hold ->
+                val step = when {
+                    hold <= 5 -> 10
+                    hold <= 15 -> 50
+                    hold <= 30 -> 250
+                    else -> 1000
+                }
+                genFreqHz = max(10, genFreqHz - step)
                 if (genEnabled) sendGenCommand()
-                genFreqLabels[genFreqIdx]
+                formatGenFreq(genFreqHz)
             },
-            onNext = {
-                if (genFreqIdx < genFreqs.size - 1) genFreqIdx++
+            onNext = { hold ->
+                val step = when {
+                    hold <= 5 -> 10
+                    hold <= 15 -> 50
+                    hold <= 30 -> 250
+                    else -> 1000
+                }
+                genFreqHz = min(100000, genFreqHz + step)
                 if (genEnabled) sendGenCommand()
-                genFreqLabels[genFreqIdx]
+                formatGenFreq(genFreqHz)
             }
         )
         sidePanel.addView(genFreqRow)
 
         val genDutyRow = makeStepperRow("Duty:", "$genDutyPct%", "#FBBF24",
-            onPrev = {
-                genDutyPct = max(5, genDutyPct - 5)
+            onPrev = { hold ->
+                val step = if (hold <= 5) 1 else 5
+                genDutyPct = max(1, genDutyPct - step)
                 if (genEnabled) sendGenCommand()
                 "$genDutyPct%"
             },
-            onNext = {
-                genDutyPct = min(95, genDutyPct + 5)
+            onNext = { hold ->
+                val step = if (hold <= 5) 1 else 5
+                genDutyPct = min(99, genDutyPct + step)
                 if (genEnabled) sendGenCommand()
                 "$genDutyPct%"
             }
@@ -466,8 +478,12 @@ class MainActivity : AppCompatActivity() {
         handler.post(demoRunnable)
     }
 
+    private fun formatGenFreq(hz: Int): String {
+        return if (hz >= 10000) String.format("%.2fkHz", hz / 1000f) else "${hz}Hz"
+    }
+
     private fun sendGenCommand() {
-        val cmd = if (genEnabled) "G${genFreqs[genFreqIdx]},$genDutyPct\n" else "G0\n"
+        val cmd = if (genEnabled) "G$genFreqHz,$genDutyPct\n" else "G0\n"
         usbReader.sendCommand(cmd.toByteArray())
     }
 
@@ -591,8 +607,8 @@ class MainActivity : AppCompatActivity() {
         label: String,
         initialValue: String,
         valueColorHex: String,
-        onPrev: () -> String,
-        onNext: () -> String
+        onPrev: (Int) -> String,
+        onNext: (Int) -> String
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -622,8 +638,8 @@ class MainActivity : AppCompatActivity() {
         val btnNext = makeBtn(">", "#242B38").apply {
             layoutParams = LinearLayout.LayoutParams(dp(34), dp(30)).apply { setMargins(dp(2), 0, 0, 0) }
         }
-        attachAutoRepeat(btnPrev) { valTv.text = onPrev() }
-        attachAutoRepeat(btnNext) { valTv.text = onNext() }
+        attachAutoRepeat(btnPrev) { hold -> valTv.text = onPrev(hold) }
+        attachAutoRepeat(btnNext) { hold -> valTv.text = onNext(hold) }
 
         row.addView(lbl)
         row.addView(btnPrev)
@@ -632,11 +648,17 @@ class MainActivity : AppCompatActivity() {
         return row
     }
 
-    private fun attachAutoRepeat(btn: Button, step: () -> Unit) {
+    private fun attachAutoRepeat(btn: Button, step: (Int) -> Unit) {
+        btn.isClickable = false
+        btn.isFocusable = false
+        var holdCount = 0
+        var active = false
         val repeatRunnable = object : Runnable {
             override fun run() {
-                step()
-                handler.postDelayed(this, 85L)
+                if (!active) return
+                holdCount++
+                step(holdCount)
+                handler.postDelayed(this, 75L)
             }
         }
         btn.setOnTouchListener { v, event ->
@@ -644,18 +666,26 @@ class MainActivity : AppCompatActivity() {
                 MotionEvent.ACTION_DOWN -> {
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     v.isPressed = true
+                    active = true
+                    holdCount = 1
                     handler.removeCallbacks(repeatRunnable)
-                    step()
-                    handler.postDelayed(repeatRunnable, 350L)
+                    step(holdCount)
+                    handler.postDelayed(repeatRunnable, 280L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    active = false
+                    holdCount = 0
                     v.isPressed = false
                     v.parent?.requestDisallowInterceptTouchEvent(false)
                     handler.removeCallbacks(repeatRunnable)
                     true
                 }
-                else -> false
+                else -> true
             }
         }
     }
