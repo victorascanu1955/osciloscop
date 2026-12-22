@@ -41,6 +41,13 @@ class MainActivity : AppCompatActivity() {
     private val tbCmds = arrayOf("A", "B", "C", "D", "E", "F")
     private var tbIdx = 1
 
+    private var genEnabled = false
+    private val genFreqs = intArrayOf(100, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000)
+    private val genFreqLabels = arrayOf("100Hz", "500Hz", "1kHz", "2kHz", "5kHz", "10kHz", "20kHz", "50kHz", "100kHz")
+    private var genFreqIdx = 2
+    private val genDuties = intArrayOf(10, 25, 50, 75, 90)
+    private var genDutyIdx = 2
+
     private val handler = Handler(Looper.getMainLooper())
     private var demoPhase = 0f
 
@@ -164,10 +171,15 @@ class MainActivity : AppCompatActivity() {
         val btnTrigSrc = makeBtn("Trig: CH1", "#92400E")
         val btnTrigEdge = makeBtn("Edge: Rise", "#92400E")
 
+        val btnGenD9 = makeBtn("D9: OFF", "#334155")
+        val btnGenFreq = makeBtn("1kHz", "#475569")
+        val btnGenDuty = makeBtn("50%", "#475569")
+
         listOf(
             btnCh1, btnCh1Ac, btnCh1Probe, btnCh1V,
             btnCh2, btnCh2Ac, btnCh2Probe, btnCh2V,
-            btnTb, btnTrigSrc, btnTrigEdge
+            btnTb, btnTrigSrc, btnTrigEdge,
+            btnGenD9, btnGenFreq, btnGenDuty
         ).forEach { botBar.addView(it) }
 
         topScroll.addView(topBar)
@@ -276,6 +288,23 @@ class MainActivity : AppCompatActivity() {
             scopeView.invalidate()
         }
 
+        btnGenD9.setOnClickListener {
+            genEnabled = !genEnabled
+            btnGenD9.text = if (genEnabled) "D9: ON" else "D9: OFF"
+            btnGenD9.setBackgroundColor(Color.parseColor(if (genEnabled) "#B45309" else "#334155"))
+            sendGenCommand()
+        }
+        btnGenFreq.setOnClickListener {
+            genFreqIdx = (genFreqIdx + 1) % genFreqs.size
+            btnGenFreq.text = genFreqLabels[genFreqIdx]
+            if (genEnabled) sendGenCommand()
+        }
+        btnGenDuty.setOnClickListener {
+            genDutyIdx = (genDutyIdx + 1) % genDuties.size
+            btnGenDuty.text = "${genDuties[genDutyIdx]}%"
+            if (genEnabled) sendGenCommand()
+        }
+
         val filter = IntentFilter().apply {
             addAction(UsbOscReader.ACTION_USB_PERMISSION)
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -290,10 +319,16 @@ class MainActivity : AppCompatActivity() {
         handler.post(demoRunnable)
     }
 
+    private fun sendGenCommand() {
+        val cmd = if (genEnabled) "G${genFreqs[genFreqIdx]},${genDuties[genDutyIdx]}\n" else "G0\n"
+        usbReader.sendCommand(cmd.toByteArray())
+    }
+
     private fun syncHardware() {
         usbReader.sendCommand(if (scopeView.ch1Ac) "1".toByteArray() else "0".toByteArray())
         usbReader.sendCommand(if (scopeView.ch2Ac) "2".toByteArray() else "3".toByteArray())
         usbReader.sendCommand(tbCmds[tbIdx].toByteArray())
+        sendGenCommand()
     }
 
     private fun convertSamples(raw: FloatArray, isAc: Boolean, probe: Float): FloatArray {
