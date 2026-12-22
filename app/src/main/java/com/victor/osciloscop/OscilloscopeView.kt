@@ -1,0 +1,179 @@
+package com.victor.osciloscop
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.util.AttributeSet
+import android.view.View
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+class OscilloscopeView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null
+) : View(context, attrs) {
+
+    var ch1Enabled = true
+    var ch2Enabled = true
+    var ch1Ac = false
+    var ch2Ac = false
+    var ch1Probe = 1.0f
+    var ch2Probe = 1.0f
+    var ch1VDiv = 1.0f
+    var ch2VDiv = 1.0f
+    var timePerDivSec = 500e-6f
+    var trigOnCh1 = true
+    var trigRising = true
+    var trigLevelV = 0.0f
+
+    private var ch1Samples = FloatArray(0)
+    private var ch2Samples = FloatArray(0)
+    private var dtUs: Long = 10000L
+
+    private val bgPaint = Paint().apply { color = Color.parseColor("#0B1120") }
+    private val gridPaint = Paint().apply {
+        color = Color.parseColor("#1E293B")
+        strokeWidth = 2f
+    }
+    private val axisPaint = Paint().apply {
+        color = Color.parseColor("#334155")
+        strokeWidth = 3f
+    }
+    private val ch1Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#00E676")
+        strokeWidth = 4f
+        style = Paint.Style.STROKE
+    }
+    private val ch2Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#38BDF8")
+        strokeWidth = 4f
+        style = Paint.Style.STROKE
+    }
+    private val trigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F59E0B")
+        strokeWidth = 2.5f
+        pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#94A3B8")
+        textSize = 26f
+    }
+
+    private val path1 = Path()
+    private val path2 = Path()
+
+    fun updateData(dtUs: Long, ch1: FloatArray, ch2: FloatArray) {
+        this.dtUs = max(1L, dtUs)
+        this.ch1Samples = ch1
+        this.ch2Samples = ch2
+        postInvalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        val marginL = 24f
+        val marginR = 24f
+        val marginT = 20f
+        val marginB = 20f
+        val plotW = max(10f, w - marginL - marginR)
+        val plotH = max(10f, h - marginT - marginB)
+
+        val divsX = 10
+        val divsY = 8
+        for (i in 0..divsX) {
+            val x = marginL + plotW * i / divsX
+            canvas.drawLine(x, marginT, x, marginT + plotH, if (i == divsX / 2) axisPaint else gridPaint)
+        }
+        for (j in 0..divsY) {
+            val y = marginT + plotH * j / divsY
+            canvas.drawLine(marginL, y, marginL + plotW, y, if (j == divsY / 2) axisPaint else gridPaint)
+        }
+
+        // Trigger line
+        val activeVDiv = (if (trigOnCh1) ch1VDiv * ch1Probe else ch2VDiv * ch2Probe)
+        val trigY = marginT + plotH * 0.5f - (trigLevelV / activeVDiv) * (plotH / divsY)
+        if (trigY in marginT..(marginT + plotH)) {
+            canvas.drawLine(marginL, trigY, marginL + plotW, trigY, trigPaint)
+        }
+
+        if (ch1Samples.isEmpty() || ch2Samples.isEmpty()) {
+            canvas.drawText("Conectati Arduino pe OTG sau porniti modul Demo", marginL + 30f, marginT + plotH / 2f, textPaint)
+            return
+        }
+
+        val dtFrameS = dtUs * 1e-6f
+        val dtSampleS = dtFrameS / ch1Samples.size
+        val windowS = divsX * timePerDivSec
+
+        val trigSource = if (trigOnCh1) ch1Samples else ch2Samples
+        val trigIdx = findTriggerIndex(trigSource, trigRising, trigLevelV)
+        val tTrig = trigIdx * dtSampleS
+
+        if (ch1Enabled) {
+            drawTrace(canvas, ch1Samples, ch1VDiv * ch1Probe, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path1, ch1Paint)
+        }
+        if (ch2Enabled) {
+            drawTrace(canvas, ch2Samples, ch2VDiv * ch2Probe, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path2, ch2Paint)
+        }
+    }
+
+    private fun drawTrace(
+        canvas: Canvas,
+        vals: FloatArray,
+        vPerDiv: Float,
+        dtSampleS: Float,
+        tTrig: Float,
+        windowS: Float,
+        ml: Float,
+        mt: Float,
+        pw: Float,
+        ph: Float,
+        divsY: Int,
+        path: Path,
+        paint: Paint
+    ) {
+        path.reset()
+        var started = false
+        val pxPerDivY = ph / divsY
+        val centerY = mt + ph * 0.5f
+        for (i in vals.indices) {
+            val t = i * dtSampleS - tTrig
+            if (t < 0f || t > windowS) continue
+            val x = ml + (t / windowS) * pw
+            val y = min(mt + ph, max(mt, centerY - (vals[i] / vPerDiv) * pxPerDivY))
+            if (!started) {
+                path.moveTo(x, y)
+                started = true
+            } else {
+                path.lineTo(x, y)
+            }
+        }
+        if (started) {
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    private fun findTriggerIndex(vals: FloatArray, rising: Boolean, level: Float): Float {
+        if (vals.size < 4) return 0f
+        val limit = (vals.size * 0.75f).toInt()
+        for (i in 1 until limit) {
+            val a = vals[i - 1]
+            val b = vals[i]
+            val hit = if (rising) (a < level && b >= level) else (a > level && b <= level)
+            if (hit) {
+                val dv = b - a
+                val frac = if (abs(dv) > 1e-6f) (level - a) / dv else 0f
+                return (i - 1) + frac
+            }
+        }
+        return 0f
+    }
+}
