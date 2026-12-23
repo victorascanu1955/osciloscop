@@ -45,10 +45,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ovRateTv: TextView
     private lateinit var ovCh1Tv: TextView
     private lateinit var ovCh2Tv: TextView
+    private lateinit var btnRun: Button
+    private lateinit var btnSingle: Button
 
     private var isConnected = false
     private var isDemo = false
     private var isRunning = true
+    private var singleArmed = false
     private var showSidePanel = true
     private var showMeasWindow = false
 
@@ -203,6 +206,20 @@ class MainActivity : AppCompatActivity() {
         )
         sidePanel.addView(ch1VRow)
 
+        val ch1PosRow = makeStepperRow("Poz Y:", "0.00d", "#00E676",
+            onPrev = { _ ->
+                scopeView.ch1PosDiv = max(-4.0f, scopeView.ch1PosDiv - 0.25f)
+                scopeView.invalidate()
+                String.format("%.2fd", scopeView.ch1PosDiv)
+            },
+            onNext = { _ ->
+                scopeView.ch1PosDiv = min(4.0f, scopeView.ch1PosDiv + 0.25f)
+                scopeView.invalidate()
+                String.format("%.2fd", scopeView.ch1PosDiv)
+            }
+        )
+        sidePanel.addView(ch1PosRow)
+
         // --- CANAL 2 ---
         sidePanel.addView(makeSectionTitle("CANAL 2 (CH2)", "#38BDF8"))
         val btnCh2 = makeBtn("ON", "#075985")
@@ -225,6 +242,20 @@ class MainActivity : AppCompatActivity() {
             }
         )
         sidePanel.addView(ch2VRow)
+
+        val ch2PosRow = makeStepperRow("Poz Y:", "0.00d", "#38BDF8",
+            onPrev = { _ ->
+                scopeView.ch2PosDiv = max(-4.0f, scopeView.ch2PosDiv - 0.25f)
+                scopeView.invalidate()
+                String.format("%.2fd", scopeView.ch2PosDiv)
+            },
+            onNext = { _ ->
+                scopeView.ch2PosDiv = min(4.0f, scopeView.ch2PosDiv + 0.25f)
+                scopeView.invalidate()
+                String.format("%.2fd", scopeView.ch2PosDiv)
+            }
+        )
+        sidePanel.addView(ch2PosRow)
 
         // --- BAZA DE TIMP & TRIGGER ---
         sidePanel.addView(makeSectionTitle("TIMP & TRIGGER", "#F59E0B"))
@@ -341,7 +372,8 @@ class MainActivity : AppCompatActivity() {
 
         val btnConnect = makeBtn("OTG Connect", "#0369A1")
         val btnDemo = makeBtn("Demo: OFF", "#334155")
-        val btnRun = makeBtn("RUN", "#15803D")
+        btnRun = makeBtn("RUN", "#15803D")
+        btnSingle = makeBtn("Single", "#334155")
         val btnMeasWin = makeBtn("Masura", "#1E293B")
         val btnPanel = makeBtn("Panou: ON", "#1E293B")
         statusTv = TextView(this).apply {
@@ -354,6 +386,7 @@ class MainActivity : AppCompatActivity() {
         botBar.addView(btnConnect)
         botBar.addView(btnDemo)
         botBar.addView(btnRun)
+        botBar.addView(btnSingle)
         botBar.addView(btnMeasWin)
         botBar.addView(btnPanel)
         botBar.addView(statusTv)
@@ -395,9 +428,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnRun.setOnClickListener {
+            singleArmed = false
+            btnSingle.setBackgroundColor(Color.parseColor("#334155"))
             isRunning = !isRunning
             btnRun.text = if (isRunning) "RUN" else "STOP"
             btnRun.setBackgroundColor(Color.parseColor(if (isRunning) "#15803D" else "#B91C1C"))
+        }
+
+        btnSingle.setOnClickListener {
+            singleArmed = true
+            isRunning = true
+            btnRun.text = "RUN"
+            btnRun.setBackgroundColor(Color.parseColor("#15803D"))
+            btnSingle.setBackgroundColor(Color.parseColor("#B45309"))
+            statusTv.text = "Single: astept trigger..."
         }
 
         btnMeasWin.setOnClickListener {
@@ -532,6 +576,18 @@ class MainActivity : AppCompatActivity() {
     private fun processFrame(frame: OscFrame) {
         val ch1 = convertSamples(frame.ch1Pin, scopeView.ch1Ac, scopeView.ch1Probe)
         val ch2 = convertSamples(frame.ch2Pin, scopeView.ch2Ac, scopeView.ch2Probe)
+
+        var singleCaptured = false
+        if (singleArmed) {
+            val trigSrc = if (scopeView.trigOnCh1) ch1 else ch2
+            if (!scopeView.hasTriggerHit(trigSrc, scopeView.trigRising, scopeView.trigLevelV)) {
+                return
+            }
+            singleArmed = false
+            isRunning = false
+            singleCaptured = true
+        }
+
         scopeView.updateData(frame.dtUs, ch1, ch2)
 
         val vpp1 = (ch1.maxOrNull() ?: 0f) - (ch1.minOrNull() ?: 0f)
@@ -546,6 +602,12 @@ class MainActivity : AppCompatActivity() {
         val dtMs = frame.dtUs / 1000f
 
         runOnUiThread {
+            if (singleCaptured) {
+                btnRun.text = "STOP"
+                btnRun.setBackgroundColor(Color.parseColor("#B91C1C"))
+                btnSingle.setBackgroundColor(Color.parseColor("#334155"))
+                statusTv.text = "Single: captura blocata"
+            }
             measRateTv.text = String.format("Rata: %.1f kSPS", ksps)
             measDtTv.text = String.format("Cadru: %.2f ms", dtMs)
             measCh1VppTv.text = String.format("CH1 Vpp/avg: %.2fV / %.2fV", vpp1, avg1)

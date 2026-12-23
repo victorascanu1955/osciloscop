@@ -25,6 +25,8 @@ class OscilloscopeView @JvmOverloads constructor(
     var ch2Probe = 1.0f
     var ch1VDiv = 1.0f
     var ch2VDiv = 1.0f
+    var ch1PosDiv = 0.0f
+    var ch2PosDiv = 0.0f
     var timePerDivSec = 500e-6f
     var trigOnCh1 = true
     var trigRising = true
@@ -99,7 +101,8 @@ class OscilloscopeView @JvmOverloads constructor(
 
         // Trigger line
         val activeVDiv = (if (trigOnCh1) ch1VDiv * ch1Probe else ch2VDiv * ch2Probe)
-        val trigY = marginT + plotH * 0.5f - (trigLevelV / activeVDiv) * (plotH / divsY)
+        val activePosDiv = if (trigOnCh1) ch1PosDiv else ch2PosDiv
+        val trigY = marginT + plotH * 0.5f - ((trigLevelV / activeVDiv) + activePosDiv) * (plotH / divsY)
         if (trigY in marginT..(marginT + plotH)) {
             canvas.drawLine(marginL, trigY, marginL + plotW, trigY, trigPaint)
         }
@@ -118,10 +121,10 @@ class OscilloscopeView @JvmOverloads constructor(
         val tTrig = trigIdx * dtSampleS
 
         if (ch1Enabled) {
-            drawTrace(canvas, ch1Samples, ch1VDiv * ch1Probe, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path1, ch1Paint)
+            drawTrace(canvas, ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path1, ch1Paint)
         }
         if (ch2Enabled) {
-            drawTrace(canvas, ch2Samples, ch2VDiv * ch2Probe, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path2, ch2Paint)
+            drawTrace(canvas, ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path2, ch2Paint)
         }
     }
 
@@ -129,6 +132,7 @@ class OscilloscopeView @JvmOverloads constructor(
         canvas: Canvas,
         vals: FloatArray,
         vPerDiv: Float,
+        posDiv: Float,
         dtSampleS: Float,
         tTrig: Float,
         windowS: Float,
@@ -148,7 +152,7 @@ class OscilloscopeView @JvmOverloads constructor(
             val t = i * dtSampleS - tTrig
             if (t < 0f || t > windowS) continue
             val x = ml + (t / windowS) * pw
-            val y = min(mt + ph, max(mt, centerY - (vals[i] / vPerDiv) * pxPerDivY))
+            val y = min(mt + ph, max(mt, centerY - ((vals[i] / vPerDiv) + posDiv) * pxPerDivY))
             if (!started) {
                 path.moveTo(x, y)
                 started = true
@@ -159,6 +163,18 @@ class OscilloscopeView @JvmOverloads constructor(
         if (started) {
             canvas.drawPath(path, paint)
         }
+    }
+
+    fun hasTriggerHit(vals: FloatArray, rising: Boolean, level: Float): Boolean {
+        if (vals.size < 4) return false
+        val limit = (vals.size * 0.75f).toInt()
+        for (i in 1 until limit) {
+            val a = vals[i - 1]
+            val b = vals[i]
+            val hit = if (rising) (a < level && b >= level) else (a > level && b <= level)
+            if (hit) return true
+        }
+        return false
     }
 
     private fun findTriggerIndex(vals: FloatArray, rising: Boolean, level: Float): Float {
