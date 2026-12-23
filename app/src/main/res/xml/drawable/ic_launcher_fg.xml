@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- CH2 cyan square wave (background trace) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M22,64 L32,64 L32,44 L48,44 L48,64 L64,64 L64,44 L80,44 L80,64 L86,64" />
+    <!-- CH1 green sine wave (main trace) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00E676"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M20,54 C26,28 34,28 40,54 C46,80 54,80 60,54 C66,28 74,28 80,54 C83,66 86,66 88,54" />
+</vector>
