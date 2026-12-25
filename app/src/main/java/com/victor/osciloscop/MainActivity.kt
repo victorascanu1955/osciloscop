@@ -59,10 +59,10 @@ class MainActivity : AppCompatActivity() {
     private var ch1VIdx = 2
     private var ch2VIdx = 2
 
-    private val tbLabels = arrayOf("200us", "500us", "1ms", "2ms", "5ms", "10ms")
-    private val tbSecs = floatArrayOf(200e-6f, 500e-6f, 1e-3f, 2e-3f, 5e-3f, 10e-3f)
-    private val tbCmds = arrayOf("A", "B", "C", "D", "E", "F")
-    private var tbIdx = 1
+    private val tbLabels = arrayOf("20us", "50us", "100us", "200us", "500us", "1ms", "2ms", "5ms", "10ms")
+    private val tbSecs = floatArrayOf(20e-6f, 50e-6f, 100e-6f, 200e-6f, 500e-6f, 1e-3f, 2e-3f, 5e-3f, 10e-3f)
+    private val tbCmds = arrayOf("H", "H", "H", "A", "B", "C", "D", "E", "F")
+    private var tbIdx = 4
 
     private var genEnabled = false
     private var genFreqHz = 1000
