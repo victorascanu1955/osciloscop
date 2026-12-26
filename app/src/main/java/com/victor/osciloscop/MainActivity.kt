@@ -463,11 +463,43 @@ class MainActivity : AppCompatActivity() {
             if (isConnected) {
                 usbReader.disconnect()
             } else {
-                isDemo = false
-                btnDemo.text = "Demo: OFF"
-                usbReader.connectWifi("192.168.4.1", 8888) {
-                    runOnUiThread { syncHardware() }
-                }
+                val options = arrayOf(
+                    "Hotspot Osciloscop (192.168.4.1)",
+                    "Router Acasa (192.168.0.200)",
+                    "Alt IP:port..."
+                )
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Conectare Wi-Fi")
+                    .setItems(options) { _, which ->
+                        isDemo = false
+                        btnDemo.text = "Demo: OFF"
+                        when (which) {
+                            0 -> usbReader.connectWifi("192.168.4.1", 8888) {
+                                runOnUiThread { syncHardware() }
+                            }
+                            1 -> usbReader.connectWifi("192.168.0.200", 8888) {
+                                runOnUiThread { syncHardware() }
+                            }
+                            2 -> {
+                                val input = EditText(this).apply { setText("192.168.0.200:8888") }
+                                android.app.AlertDialog.Builder(this)
+                                    .setTitle("Introdu IP:port")
+                                    .setView(input)
+                                    .setPositiveButton("Conecteaza") { _, _ ->
+                                        val raw = input.text.toString().trim()
+                                        val parts = raw.split(":")
+                                        val host = parts.getOrNull(0)?.trim().orEmpty().ifEmpty { "192.168.4.1" }
+                                        val port = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 8888
+                                        usbReader.connectWifi(host, port) {
+                                            runOnUiThread { syncHardware() }
+                                        }
+                                    }
+                                    .setNegativeButton("Anuleaza", null)
+                                    .show()
+                            }
+                        }
+                    }
+                    .show()
             }
         }
 
