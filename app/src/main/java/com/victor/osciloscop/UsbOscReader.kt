@@ -75,7 +75,8 @@ class UsbOscReader(
             port.rts = true
             serialPort = port
             startReaderLoop(port)
-            onStatus("Conectat OTG: ${device.productName ?: "Arduino"}", true)
+            val prodName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) device.productName else null
+            onStatus("Conectat OTG: ${prodName ?: "Arduino"}", true)
             true
         } catch (e: Exception) {
             onStatus("Eroare USB: ${e.message}", false)
@@ -90,16 +91,20 @@ class UsbOscReader(
         onStatus("Conectare Wi-Fi $host:$port...", false)
         readerThread = Thread {
             try {
-                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                var wifiNet: Network? = null
-                for (net in cm.allNetworks) {
-                    val caps = cm.getNetworkCapabilities(net)
-                    if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        wifiNet = net
-                        break
+                val sock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    var wifiNet: Network? = null
+                    for (net in cm.allNetworks) {
+                        val caps = cm.getNetworkCapabilities(net)
+                        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                            wifiNet = net
+                            break
+                        }
                     }
+                    wifiNet?.socketFactory?.createSocket() ?: Socket()
+                } else {
+                    Socket()
                 }
-                val sock = wifiNet?.socketFactory?.createSocket() ?: Socket()
                 sock.connect(InetSocketAddress(host, port), 3000)
                 sock.tcpNoDelay = true
                 sock.soTimeout = 300
