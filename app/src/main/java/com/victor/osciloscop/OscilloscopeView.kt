@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 import kotlin.math.max
@@ -31,6 +32,12 @@ class OscilloscopeView @JvmOverloads constructor(
     var trigOnCh1 = true
     var trigRising = true
     var trigLevelV = 0.0f
+    var onPosChanged: ((Int, Float) -> Unit)? = null
+
+    private var activeDragCh = 0
+    private var lastTouchY = 0f
+    private var lastTrigIdx = 0f
+    private var lastDtSampleS = 0f
 
     private var ch1Samples = FloatArray(0)
     private var ch2Samples = FloatArray(0)
@@ -118,14 +125,110 @@ class OscilloscopeView @JvmOverloads constructor(
 
         val trigSource = if (trigOnCh1) ch1Samples else ch2Samples
         val trigIdx = findTriggerIndex(trigSource, trigRising, trigLevelV)
+        lastTrigIdx = trigIdx
+        lastDtSampleS = dtSampleS
         val tTrig = trigIdx * dtSampleS
 
         if (ch1Enabled) {
             drawTrace(canvas, ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path1, ch1Paint)
+            drawPosMarker(canvas, 1, ch1PosDiv, marginL, marginT, plotH, divsY, ch1Paint.color)
         }
         if (ch2Enabled) {
             drawTrace(canvas, ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, dtSampleS, tTrig, windowS, marginL, marginT, plotW, plotH, divsY, path2, ch2Paint)
+            drawPosMarker(canvas, 2, ch2PosDiv, marginL, marginT, plotH, divsY, ch2Paint.color)
         }
+    }
+
+    private fun drawPosMarker(
+        canvas: Canvas,
+        ch: Int,
+        posDiv: Float,
+        ml: Float,
+        mt: Float,
+        ph: Float,
+        divsY: Int,
+        color: Int
+    ) {
+        val pxPerDivY = ph / divsY
+        val y = min(mt + ph, max(mt, mt + ph * 0.5f - posDiv * pxPerDivY))
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textSize = 24f
+            isFakeBoldText = true
+        }
+        canvas.drawText(if (ch == 1) "1>" else "2>", 2f, y + 8f, p)
+    }
+
+    private fun traceYAtTouch(
+        samples: FloatArray,
+        vPerDiv: Float,
+        posDiv: Float,
+        touchX: Float,
+        ml: Float,
+        mt: Float,
+        pw: Float,
+        ph: Float,
+        divsY: Int
+    ): Float {
+        val pxPerDivY = ph / divsY
+        val centerY = mt + ph * 0.5f
+        if (samples.isEmpty() || lastDtSampleS <= 0f || touchX < ml + 36f) {
+            return min(mt + ph, max(mt, centerY - posDiv * pxPerDivY))
+        }
+        val windowS = 10f * timePerDivSec
+        val tRel = ((touchX - ml) / pw).coerceIn(0f, 1f) * windowS
+        val idx = (lastTrigIdx + tRel / lastDtSampleS).toInt().coerceIn(0, samples.size - 1)
+        return min(mt + ph, max(mt, centerY - ((samples[idx] / vPerDiv) + posDiv) * pxPerDivY))
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val marginL = 24f
+        val marginR = 24f
+        val marginT = 20f
+        val marginB = 20f
+        val plotW = max(10f, width - marginL - marginR)
+        val plotH = max(10f, height - marginT - marginB)
+        val divsY = 8
+        val pxPerDivY = plotH / divsY
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val d1 = if (ch1Enabled) abs(event.y - traceYAtTouch(ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, event.x, marginL, marginT, plotW, plotH, divsY)) else Float.MAX_VALUE
+                val d2 = if (ch2Enabled) abs(event.y - traceYAtTouch(ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, event.x, marginL, marginT, plotW, plotH, divsY)) else Float.MAX_VALUE
+                val bestDist = min(d1, d2)
+                if (bestDist <= 90f) {
+                    activeDragCh = if (d1 <= d2) 1 else 2
+                    lastTouchY = event.y
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+                activeDragCh = 0
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (activeDragCh == 1 || activeDragCh == 2) {
+                    val dy = event.y - lastTouchY
+                    lastTouchY = event.y
+                    val dDiv = -dy / pxPerDivY
+                    if (activeDragCh == 1) {
+                        ch1PosDiv = min(4.0f, max(-4.0f, ch1PosDiv + dDiv))
+                        onPosChanged?.invoke(1, ch1PosDiv)
+                    } else {
+                        ch2PosDiv = min(4.0f, max(-4.0f, ch2PosDiv + dDiv))
+                        onPosChanged?.invoke(2, ch2PosDiv)
+                    }
+                    invalidate()
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (activeDragCh != 0) {
+                    activeDragCh = 0
+                    return true
+                }
+            }
+        }
+        return super.onTouchEvent(event)
     }
 
     private fun drawTrace(

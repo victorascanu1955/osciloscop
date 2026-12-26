@@ -258,6 +258,11 @@ class MainActivity : AppCompatActivity() {
         )
         sidePanel.addView(ch2PosRow)
 
+        scopeView.onPosChanged = { ch, posDiv ->
+            val row = if (ch == 1) ch1PosRow else ch2PosRow
+            (row.getChildAt(2) as? TextView)?.text = String.format("%.2fd", posDiv)
+        }
+
         // --- BAZA DE TIMP & TRIGGER ---
         sidePanel.addView(makeSectionTitle("TIMP & TRIGGER", "#F59E0B"))
         val tbRow = makeStepperRow("Timp:", "500us", "#E2E8F0",
