@@ -159,11 +159,12 @@ class OscilloscopeView @JvmOverloads constructor(
         canvas.drawText(if (ch == 1) "1>" else "2>", 2f, y + 8f, p)
     }
 
-    private fun traceYAtTouch(
+    private fun nearestTraceDistY(
         samples: FloatArray,
         vPerDiv: Float,
         posDiv: Float,
         touchX: Float,
+        touchY: Float,
         ml: Float,
         mt: Float,
         pw: Float,
@@ -172,13 +173,25 @@ class OscilloscopeView @JvmOverloads constructor(
     ): Float {
         val pxPerDivY = ph / divsY
         val centerY = mt + ph * 0.5f
-        if (samples.isEmpty() || lastDtSampleS <= 0f || touchX < ml + 36f) {
-            return min(mt + ph, max(mt, centerY - posDiv * pxPerDivY))
+        val baseY = min(mt + ph, max(mt, centerY - posDiv * pxPerDivY))
+        if (touchX < ml + 45f * resources.displayMetrics.density) {
+            return abs(touchY - baseY)
+        }
+        if (samples.isEmpty() || lastDtSampleS <= 0f) {
+            return abs(touchY - baseY)
         }
         val windowS = 10f * timePerDivSec
-        val tRel = ((touchX - ml) / pw).coerceIn(0f, 1f) * windowS
-        val idx = (lastTrigIdx + tRel / lastDtSampleS).toInt().coerceIn(0, samples.size - 1)
-        return min(mt + ph, max(mt, centerY - ((samples[idx] / vPerDiv) + posDiv) * pxPerDivY))
+        val tCenter = ((touchX - ml) / pw).coerceIn(0f, 1f) * windowS
+        val tHalf = (36f / pw) * windowS
+        val idxMin = (lastTrigIdx + (tCenter - tHalf) / lastDtSampleS).toInt().coerceIn(0, samples.size - 1)
+        val idxMax = (lastTrigIdx + (tCenter + tHalf) / lastDtSampleS).toInt().coerceIn(0, samples.size - 1)
+        var best = abs(touchY - baseY)
+        for (idx in idxMin..idxMax) {
+            val y = min(mt + ph, max(mt, centerY - ((samples[idx] / vPerDiv) + posDiv) * pxPerDivY))
+            val d = abs(touchY - y)
+            if (d < best) best = d
+        }
+        return best
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -190,13 +203,14 @@ class OscilloscopeView @JvmOverloads constructor(
         val plotH = max(10f, height - marginT - marginB)
         val divsY = 8
         val pxPerDivY = plotH / divsY
+        val hitRadiusPx = 55f * resources.displayMetrics.density
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val d1 = if (ch1Enabled) abs(event.y - traceYAtTouch(ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, event.x, marginL, marginT, plotW, plotH, divsY)) else Float.MAX_VALUE
-                val d2 = if (ch2Enabled) abs(event.y - traceYAtTouch(ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, event.x, marginL, marginT, plotW, plotH, divsY)) else Float.MAX_VALUE
+                val d1 = if (ch1Enabled) nearestTraceDistY(ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, event.x, event.y, marginL, marginT, plotW, plotH, divsY) else Float.MAX_VALUE
+                val d2 = if (ch2Enabled) nearestTraceDistY(ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, event.x, event.y, marginL, marginT, plotW, plotH, divsY) else Float.MAX_VALUE
                 val bestDist = min(d1, d2)
-                if (bestDist <= 90f) {
+                if (bestDist <= hitRadiusPx) {
                     activeDragCh = if (d1 <= d2) 1 else 2
                     lastTouchY = event.y
                     parent?.requestDisallowInterceptTouchEvent(true)
