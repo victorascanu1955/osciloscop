@@ -8,6 +8,7 @@ import android.hardware.usb.UsbManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.io.ByteArrayOutputStream
@@ -52,7 +53,7 @@ class UsbOscReader(
         val device: UsbDevice = driver.device
 
         if (!usbManager.hasPermission(device)) {
-            val flags = PendingIntent.FLAG_IMMUTABLE
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
             val intent = PendingIntent.getBroadcast(context, 0, Intent(ACTION_USB_PERMISSION), flags)
             usbManager.requestPermission(device, intent)
             onStatus("Cere permisiune USB...", false)
