@@ -33,9 +33,15 @@ class OscilloscopeView @JvmOverloads constructor(
     var trigRising = true
     var trigLevelV = 0.0f
     var onPosChanged: ((Int, Float) -> Unit)? = null
+    var onTimeScaleStep: ((Int) -> Unit)? = null
+    var onVertScaleStep: ((Int, Int) -> Unit)? = null
 
     private var activeDragCh = 0
     private var lastTouchY = 0f
+    private var isPinching = false
+    private var pinchStartDx = 0f
+    private var pinchStartDy = 0f
+    private var pinchTargetCh = 1
     private var lastTrigIdx = 0f
     private var lastDtSampleS = 0f
 
@@ -219,7 +225,39 @@ class OscilloscopeView @JvmOverloads constructor(
                 activeDragCh = 0
                 return false
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.pointerCount >= 2) {
+                    activeDragCh = 0
+                    isPinching = true
+                    pinchStartDx = abs(event.getX(0) - event.getX(1))
+                    pinchStartDy = abs(event.getY(0) - event.getY(1))
+                    val midX = (event.getX(0) + event.getX(1)) * 0.5f
+                    val midY = (event.getY(0) + event.getY(1)) * 0.5f
+                    val d1 = if (ch1Enabled) nearestTraceDistY(ch1Samples, ch1VDiv * ch1Probe, ch1PosDiv, midX, midY, marginL, marginT, plotW, plotH, divsY) else Float.MAX_VALUE
+                    val d2 = if (ch2Enabled) nearestTraceDistY(ch2Samples, ch2VDiv * ch2Probe, ch2PosDiv, midX, midY, marginL, marginT, plotW, plotH, divsY) else Float.MAX_VALUE
+                    pinchTargetCh = if (d1 <= d2) 1 else 2
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+            }
             MotionEvent.ACTION_MOVE -> {
+                if (isPinching && event.pointerCount >= 2) {
+                    val curDx = abs(event.getX(0) - event.getX(1))
+                    val curDy = abs(event.getY(0) - event.getY(1))
+                    val ddx = curDx - pinchStartDx
+                    val ddy = curDy - pinchStartDy
+                    val thresholdPx = 38f * resources.displayMetrics.density
+                    if (abs(ddx) >= thresholdPx && abs(ddx) >= abs(ddy)) {
+                        onTimeScaleStep?.invoke(if (ddx > 0f) -1 else 1)
+                        pinchStartDx = curDx
+                        pinchStartDy = curDy
+                    } else if (abs(ddy) >= thresholdPx) {
+                        onVertScaleStep?.invoke(pinchTargetCh, if (ddy > 0f) -1 else 1)
+                        pinchStartDx = curDx
+                        pinchStartDy = curDy
+                    }
+                    return true
+                }
                 if (activeDragCh == 1 || activeDragCh == 2) {
                     val dy = event.y - lastTouchY
                     lastTouchY = event.y
@@ -235,7 +273,13 @@ class OscilloscopeView @JvmOverloads constructor(
                     return true
                 }
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount <= 2) {
+                    isPinching = false
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isPinching = false
                 if (activeDragCh != 0) {
                     activeDragCh = 0
                     return true

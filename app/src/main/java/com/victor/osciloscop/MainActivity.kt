@@ -283,6 +283,37 @@ class MainActivity : AppCompatActivity() {
         )
         sidePanel.addView(tbRow)
 
+        scopeView.onTimeScaleStep = { delta ->
+            val nextIdx = (tbIdx + delta).coerceIn(0, tbLabels.size - 1)
+            if (nextIdx != tbIdx) {
+                tbIdx = nextIdx
+                scopeView.timePerDivSec = tbSecs[tbIdx]
+                usbReader.sendCommand(tbCmds[tbIdx].toByteArray())
+                (tbRow.getChildAt(2) as? TextView)?.text = tbLabels[tbIdx]
+                scopeView.invalidate()
+            }
+        }
+
+        scopeView.onVertScaleStep = { ch, delta ->
+            if (ch == 1) {
+                val nextIdx = (ch1VIdx + delta).coerceIn(0, vDivSteps.size - 1)
+                if (nextIdx != ch1VIdx) {
+                    ch1VIdx = nextIdx
+                    scopeView.ch1VDiv = vDivSteps[ch1VIdx]
+                    (ch1VRow.getChildAt(2) as? TextView)?.text = "${vDivSteps[ch1VIdx]}V"
+                    scopeView.invalidate()
+                }
+            } else {
+                val nextIdx = (ch2VIdx + delta).coerceIn(0, vDivSteps.size - 1)
+                if (nextIdx != ch2VIdx) {
+                    ch2VIdx = nextIdx
+                    scopeView.ch2VDiv = vDivSteps[ch2VIdx]
+                    (ch2VRow.getChildAt(2) as? TextView)?.text = "${vDivSteps[ch2VIdx]}V"
+                    scopeView.invalidate()
+                }
+            }
+        }
+
         val btnTrigSrc = makeBtn("Trig: CH1", "#92400E")
         val btnTrigEdge = makeBtn("Rise", "#92400E")
         sidePanel.addView(makeRow(btnTrigSrc, btnTrigEdge))
