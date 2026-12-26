@@ -109,9 +109,9 @@ class MainActivity : AppCompatActivity() {
                 val ch2Pin = FloatArray(n)
                 for (i in 0 until n) {
                     val t = i * dtSample
-                    ch1Pin[i] = 2.5f + 1.8f * sin(2f * PI.toFloat() * 1000f * t + demoPhase)
+                    ch1Pin[i] = 1.65f + 1.2f * sin(2f * PI.toFloat() * 1000f * t + demoPhase)
                     val s2 = sin(2f * PI.toFloat() * 500f * t + demoPhase)
-                    ch2Pin[i] = 2.5f + 1.5f * max(-1f, min(1f, s2 * 12f))
+                    ch2Pin[i] = 1.65f + 1.1f * max(-1f, min(1f, s2 * 12f))
                 }
                 processFrame(OscFrame(dtUs, ch1Pin, ch2Pin))
             }
@@ -615,7 +615,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun convertSamples(raw: FloatArray, isAc: Boolean, probe: Float): FloatArray {
         val gain = if (isAc) 1.0f else 2.0f
-        return FloatArray(raw.size) { i -> (raw[i] - 2.5f) * gain * probe }
+        val mid = UsbOscReader.VREF * 0.5f
+        return FloatArray(raw.size) { i -> (raw[i] - mid) * gain * probe }
     }
 
     private fun estimateFreqHz(vals: FloatArray, dtUs: Long): Float? {

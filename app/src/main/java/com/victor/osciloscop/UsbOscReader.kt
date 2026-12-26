@@ -33,7 +33,7 @@ class UsbOscReader(
         const val ACTION_USB_PERMISSION = "com.victor.osciloscop.USB_PERMISSION"
         const val NUM_SAMPLES = 256
         const val PACKET_BODY_LEN = 4 + 2 * NUM_SAMPLES
-        const val VREF = 5.0f
+        const val VREF = 3.3f
     }
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
