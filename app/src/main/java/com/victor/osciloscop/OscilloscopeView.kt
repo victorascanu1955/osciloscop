@@ -23,8 +23,8 @@ class OscilloscopeView @JvmOverloads constructor(
     var ch2Ac = false
     var ch1Probe = 1.0f
     var ch2Probe = 1.0f
-    var ch1VDiv = 1.0f
-    var ch2VDiv = 1.0f
+    var ch1VDiv = 5.0f
+    var ch2VDiv = 5.0f
     var ch1PosDiv = 0.0f
     var ch2PosDiv = 0.0f
     var timePerDivSec = 500e-6f
@@ -167,7 +167,7 @@ class OscilloscopeView @JvmOverloads constructor(
 
     fun hasTriggerHit(vals: FloatArray, rising: Boolean, level: Float): Boolean {
         if (vals.size < 4) return false
-        val limit = (vals.size * 0.75f).toInt()
+        val limit = (vals.size * 0.45f).toInt()
         for (i in 1 until limit) {
             val a = vals[i - 1]
             val b = vals[i]
@@ -179,7 +179,7 @@ class OscilloscopeView @JvmOverloads constructor(
 
     private fun findTriggerIndex(vals: FloatArray, rising: Boolean, level: Float): Float {
         if (vals.size < 4) return 0f
-        val limit = (vals.size * 0.75f).toInt()
+        val limit = (vals.size * 0.40f).toInt()
         for (i in 1 until limit) {
             val a = vals[i - 1]
             val b = vals[i]

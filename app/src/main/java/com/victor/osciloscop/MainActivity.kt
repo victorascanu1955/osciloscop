@@ -57,8 +57,8 @@ class MainActivity : AppCompatActivity() {
     private var showMeasWindow = false
 
     private val vDivSteps = floatArrayOf(0.2f, 0.5f, 1.0f, 2.0f, 5.0f)
-    private var ch1VIdx = 2
-    private var ch2VIdx = 2
+    private var ch1VIdx = 4
+    private var ch2VIdx = 4
 
     private val tbLabels = arrayOf("20us", "50us", "100us", "200us", "500us", "1ms", "2ms", "5ms", "10ms")
     private val tbSecs = floatArrayOf(20e-6f, 50e-6f, 100e-6f, 200e-6f, 500e-6f, 1e-3f, 2e-3f, 5e-3f, 10e-3f)
@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity() {
         val btnCh1Probe = makeBtn("1x", "#334155")
         sidePanel.addView(makeRow(btnCh1, btnCh1Ac, btnCh1Probe))
 
-        val ch1VRow = makeStepperRow("V/div:", "1.0V", "#00E676",
+        val ch1VRow = makeStepperRow("V/div:", "5.0V", "#00E676",
             onPrev = { _ ->
                 if (ch1VIdx > 0) ch1VIdx--
                 scopeView.ch1VDiv = vDivSteps[ch1VIdx]
@@ -228,7 +228,7 @@ class MainActivity : AppCompatActivity() {
         val btnCh2Probe = makeBtn("1x", "#334155")
         sidePanel.addView(makeRow(btnCh2, btnCh2Ac, btnCh2Probe))
 
-        val ch2VRow = makeStepperRow("V/div:", "1.0V", "#38BDF8",
+        val ch2VRow = makeStepperRow("V/div:", "5.0V", "#38BDF8",
             onPrev = { _ ->
                 if (ch2VIdx > 0) ch2VIdx--
                 scopeView.ch2VDiv = vDivSteps[ch2VIdx]

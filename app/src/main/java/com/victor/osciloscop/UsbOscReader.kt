@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.io.ByteArrayOutputStream
@@ -86,7 +89,16 @@ class UsbOscReader(
         onStatus("Conectare Wi-Fi $host:$port...", false)
         readerThread = Thread {
             try {
-                val sock = Socket()
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                var wifiNet: Network? = null
+                for (net in cm.allNetworks) {
+                    val caps = cm.getNetworkCapabilities(net)
+                    if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        wifiNet = net
+                        break
+                    }
+                }
+                val sock = wifiNet?.socketFactory?.createSocket() ?: Socket()
                 sock.connect(InetSocketAddress(host, port), 3000)
                 sock.tcpNoDelay = true
                 sock.soTimeout = 300
