@@ -8,6 +8,10 @@ import android.hardware.usb.UsbManager
 import com.hoho.android.usbserial.driver.UsbSerialPort
 import com.hoho.android.usbserial.driver.UsbSerialProber
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class OscFrame(
@@ -30,6 +34,8 @@ class UsbOscReader(
 
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private var serialPort: UsbSerialPort? = null
+    private var wifiSocket: Socket? = null
+    private var wifiOut: OutputStream? = null
     private val running = AtomicBoolean(false)
     private var readerThread: Thread? = null
 
@@ -74,11 +80,64 @@ class UsbOscReader(
         }
     }
 
+    fun connectWifi(host: String = "192.168.4.1", port: Int = 8888, onConnected: () -> Unit = {}) {
+        disconnect()
+        running.set(true)
+        onStatus("Conectare Wi-Fi $host:$port...", false)
+        readerThread = Thread {
+            try {
+                val sock = Socket()
+                sock.connect(InetSocketAddress(host, port), 3000)
+                sock.tcpNoDelay = true
+                sock.soTimeout = 300
+                wifiSocket = sock
+                wifiOut = sock.getOutputStream()
+                val inp = sock.getInputStream()
+                onStatus("Conectat Wi-Fi: $host:$port", true)
+                onConnected()
+
+                val rxBuf = ByteArray(4096)
+                val stream = ByteArrayOutputStream()
+                while (running.get()) {
+                    try {
+                        val n = inp.read(rxBuf)
+                        if (n < 0) {
+                            if (running.get()) {
+                                onStatus("Wi-Fi deconectat de osciloscop", false)
+                                running.set(false)
+                            }
+                            break
+                        }
+                        if (n > 0) {
+                            stream.write(rxBuf, 0, n)
+                            parseFrames(stream)
+                        }
+                    } catch (_: SocketTimeoutException) {
+                        // asteptare normala
+                    }
+                }
+            } catch (e: Exception) {
+                if (running.get()) {
+                    onStatus("Eroare Wi-Fi: ${e.message}", false)
+                    running.set(false)
+                }
+            } finally {
+                try { wifiSocket?.close() } catch (_: Exception) {}
+                wifiSocket = null
+                wifiOut = null
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
     fun sendCommand(cmd: ByteArray) {
-        val port = serialPort ?: return
+        val port = serialPort
+        val wOut = wifiOut
+        if (port == null && wOut == null) return
         Thread {
             try {
-                port.write(cmd, 200)
+                port?.write(cmd, 200)
+                wOut?.write(cmd)
+                wOut?.flush()
             } catch (_: Exception) {
             }
         }.start()
@@ -93,6 +152,12 @@ class UsbOscReader(
         } catch (_: Exception) {
         }
         serialPort = null
+        try {
+            wifiSocket?.close()
+        } catch (_: Exception) {
+        }
+        wifiSocket = null
+        wifiOut = null
         onStatus("Deconectat", false)
     }
 

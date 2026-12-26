@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -371,6 +372,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnConnect = makeBtn("OTG Connect", "#0369A1")
+        val btnWifi = makeBtn("Wi-Fi", "#0E7490")
         val btnDemo = makeBtn("Demo: OFF", "#334155")
         btnRun = makeBtn("RUN", "#15803D")
         btnSingle = makeBtn("Single", "#334155")
@@ -384,6 +386,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         botBar.addView(btnConnect)
+        botBar.addView(btnWifi)
         botBar.addView(btnDemo)
         botBar.addView(btnRun)
         botBar.addView(btnSingle)
@@ -404,6 +407,7 @@ class MainActivity : AppCompatActivity() {
                     isConnected = conn
                     statusTv.text = msg
                     btnConnect.text = if (conn) "Deconecteaza" else "OTG Connect"
+                    btnWifi.text = if (conn && msg.contains("Wi-Fi")) "Wi-Fi ON" else "Wi-Fi"
                 }
             }
         )
@@ -417,6 +421,41 @@ class MainActivity : AppCompatActivity() {
                 isConnected = usbReader.connect()
                 if (isConnected) syncHardware()
             }
+        }
+
+        btnWifi.setOnClickListener {
+            if (isConnected) {
+                usbReader.disconnect()
+            } else {
+                isDemo = false
+                btnDemo.text = "Demo: OFF"
+                usbReader.connectWifi("192.168.4.1", 8888) {
+                    runOnUiThread { syncHardware() }
+                }
+            }
+        }
+
+        btnWifi.setOnLongClickListener {
+            val input = EditText(this).apply {
+                setText("192.168.4.1:8888")
+            }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Conectare Wi-Fi (IP:port)")
+                .setView(input)
+                .setPositiveButton("Conecteaza") { _, _ ->
+                    val raw = input.text.toString().trim()
+                    val parts = raw.split(":")
+                    val host = parts.getOrNull(0)?.trim().orEmpty().ifEmpty { "192.168.4.1" }
+                    val port = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 8888
+                    isDemo = false
+                    btnDemo.text = "Demo: OFF"
+                    usbReader.connectWifi(host, port) {
+                        runOnUiThread { syncHardware() }
+                    }
+                }
+                .setNegativeButton("Anuleaza", null)
+                .show()
+            true
         }
 
         btnDemo.setOnClickListener {
