@@ -46,8 +46,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ovRateTv: TextView
     private lateinit var ovCh1Tv: TextView
     private lateinit var ovCh2Tv: TextView
+    private lateinit var ovlCh1Badge: TextView
+    private lateinit var ovlCh2Badge: TextView
     private lateinit var btnRun: Button
     private lateinit var btnSingle: Button
+
+    private val rangeLabels = arrayOf("5x", "20x", "100x", "250x")
+    private val rangeFactors = floatArrayOf(5f, 20f, 100f, 250f)
+    private var ch1RangeIdx = 3
+    private var ch2RangeIdx = 3
+
+    private var ch1OvlUntilMs = 0L
+    private var ch2OvlUntilMs = 0L
+    private var ovlBlinkPhase = false
 
     private var isConnected = false
     private var isDemo = false
@@ -170,6 +181,36 @@ class MainActivity : AppCompatActivity() {
         measOverlay.addView(ovCh2Tv)
         scopeContainer.addView(measOverlay)
 
+        // Permanent virtual OVL LEDs (top-right of scope view)
+        val ovlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
+        }
+        fun makeOvlBadge(label: String): TextView = TextView(this).apply {
+            text = "● $label OVL"
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#64748B"))
+            setBackgroundColor(Color.parseColor("#CC0F172A"))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+        }
+        ovlCh1Badge = makeOvlBadge("CH1")
+        ovlCh2Badge = makeOvlBadge("CH2").apply {
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(dp(6), 0, 0, 0) }
+            layoutParams = lp
+        }
+        ovlRow.addView(ovlCh1Badge)
+        ovlRow.addView(ovlCh2Badge)
+        scopeContainer.addView(ovlRow)
+
         // Right control panel (scrollable vertically, like laptop side panel)
         sideScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = true
@@ -188,7 +229,8 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeSectionTitle("CANAL 1 (CH1)", "#00E676"))
         val btnCh1 = makeBtn("ON", "#166534")
         val btnCh1Ac = makeBtn("DC", "#1E3A2F")
-        val btnCh1Probe = makeBtn("1x", "#334155")
+        val btnCh1Probe = makeBtn("250x", "#334155")
+        scopeView.ch1Probe = 250f
         sidePanel.addView(makeRow(btnCh1, btnCh1Ac, btnCh1Probe))
 
         val ch1VRow = makeStepperRow("V/div:", "5.0V", "#00E676",
@@ -225,7 +267,8 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeSectionTitle("CANAL 2 (CH2)", "#38BDF8"))
         val btnCh2 = makeBtn("ON", "#075985")
         val btnCh2Ac = makeBtn("DC", "#1B3147")
-        val btnCh2Probe = makeBtn("1x", "#334155")
+        val btnCh2Probe = makeBtn("250x", "#334155")
+        scopeView.ch2Probe = 250f
         sidePanel.addView(makeRow(btnCh2, btnCh2Ac, btnCh2Probe))
 
         val ch2VRow = makeStepperRow("V/div:", "5.0V", "#38BDF8",
@@ -575,8 +618,10 @@ class MainActivity : AppCompatActivity() {
             usbReader.sendCommand(if (scopeView.ch1Ac) "1".toByteArray() else "0".toByteArray())
         }
         btnCh1Probe.setOnClickListener {
-            scopeView.ch1Probe = if (scopeView.ch1Probe == 1f) 10f else 1f
-            btnCh1Probe.text = if (scopeView.ch1Probe == 10f) "10x" else "1x"
+            ch1RangeIdx = (ch1RangeIdx + 1) % rangeLabels.size
+            scopeView.ch1Probe = rangeFactors[ch1RangeIdx]
+            btnCh1Probe.text = rangeLabels[ch1RangeIdx]
+            syncAttenuators()
             scopeView.invalidate()
         }
 
@@ -592,8 +637,10 @@ class MainActivity : AppCompatActivity() {
             usbReader.sendCommand(if (scopeView.ch2Ac) "2".toByteArray() else "3".toByteArray())
         }
         btnCh2Probe.setOnClickListener {
-            scopeView.ch2Probe = if (scopeView.ch2Probe == 1f) 10f else 1f
-            btnCh2Probe.text = if (scopeView.ch2Probe == 10f) "10x" else "1x"
+            ch2RangeIdx = (ch2RangeIdx + 1) % rangeLabels.size
+            scopeView.ch2Probe = rangeFactors[ch2RangeIdx]
+            btnCh2Probe.text = rangeLabels[ch2RangeIdx]
+            syncAttenuators()
             scopeView.invalidate()
         }
 
@@ -627,6 +674,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         handler.post(demoRunnable)
+        handler.post(ovlBlinkRunnable)
     }
 
     private fun formatGenFreq(hz: Int): String {
@@ -638,17 +686,25 @@ class MainActivity : AppCompatActivity() {
         usbReader.sendCommand(cmd.toByteArray())
     }
 
+    private fun syncAttenuators() {
+        val c1 = arrayOf("p", "q", "r", "s")[ch1RangeIdx]
+        val c2 = arrayOf("t", "u", "v", "w")[ch2RangeIdx]
+        usbReader.sendCommand(c1.toByteArray())
+        usbReader.sendCommand(c2.toByteArray())
+    }
+
     private fun syncHardware() {
         usbReader.sendCommand(if (scopeView.ch1Ac) "1".toByteArray() else "0".toByteArray())
         usbReader.sendCommand(if (scopeView.ch2Ac) "2".toByteArray() else "3".toByteArray())
+        syncAttenuators()
         usbReader.sendCommand(tbCmds[tbIdx].toByteArray())
         sendGenCommand()
     }
 
     private fun convertSamples(raw: FloatArray, isAc: Boolean, probe: Float): FloatArray {
-        val gain = if (isAc) 1.0f else 2.0f
         val mid = UsbOscReader.VREF * 0.5f
-        return FloatArray(raw.size) { i -> (raw[i] - mid) * gain * probe }
+        val dcOffset = if (isAc) 0f else mid
+        return FloatArray(raw.size) { i -> (raw[i] - mid) * probe + dcOffset }
     }
 
     private fun estimateFreqHz(vals: FloatArray, dtUs: Long): Float? {
@@ -681,7 +737,34 @@ class MainActivity : AppCompatActivity() {
         return if (hz >= 1000f) String.format("%.2f kHz", hz / 1000f) else String.format("%.1f Hz", hz)
     }
 
+    private val ovlBlinkRunnable = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            ovlBlinkPhase = !ovlBlinkPhase
+            fun updateBadge(badge: TextView, enabled: Boolean, untilMs: Long) {
+                if (enabled && now < untilMs) {
+                    if (ovlBlinkPhase) {
+                        badge.setTextColor(Color.parseColor("#FFFFFF"))
+                        badge.setBackgroundColor(Color.parseColor("#DC2626"))
+                    } else {
+                        badge.setTextColor(Color.parseColor("#FCA5A5"))
+                        badge.setBackgroundColor(Color.parseColor("#7F1D1D"))
+                    }
+                } else {
+                    badge.setTextColor(Color.parseColor("#64748B"))
+                    badge.setBackgroundColor(Color.parseColor("#CC0F172A"))
+                }
+            }
+            updateBadge(ovlCh1Badge, scopeView.ch1Enabled, ch1OvlUntilMs)
+            updateBadge(ovlCh2Badge, scopeView.ch2Enabled, ch2OvlUntilMs)
+            handler.postDelayed(this, 250)
+        }
+    }
+
     private fun processFrame(frame: OscFrame) {
+        val nowMs = System.currentTimeMillis()
+        if (frame.ch1Pin.any { it <= 0.03f || it >= 3.27f }) ch1OvlUntilMs = nowMs + 450L
+        if (frame.ch2Pin.any { it <= 0.03f || it >= 3.27f }) ch2OvlUntilMs = nowMs + 450L
         val ch1 = convertSamples(frame.ch1Pin, scopeView.ch1Ac, scopeView.ch1Probe)
         val ch2 = convertSamples(frame.ch2Pin, scopeView.ch2Ac, scopeView.ch2Probe)
 
@@ -882,6 +965,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(demoRunnable)
+        handler.removeCallbacks(ovlBlinkRunnable)
         unregisterReceiver(usbReceiver)
         usbReader.disconnect()
     }
