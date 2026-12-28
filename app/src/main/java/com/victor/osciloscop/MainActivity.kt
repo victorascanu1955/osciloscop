@@ -225,13 +225,52 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(6), dp(8), dp(8))
         }
 
+        fun makeChannelTopRow(
+            btnOn: Button,
+            btnAc: Button,
+            initialRange: String,
+            colorHex: String,
+            onStep: (Int) -> String
+        ): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, sdp(2), 0, sdp(2)) }
+            }
+            btnOn.layoutParams = LinearLayout.LayoutParams(sdp(42), sdp(30)).apply { setMargins(0, 0, sdp(3), 0) }
+            btnAc.layoutParams = LinearLayout.LayoutParams(sdp(42), sdp(30)).apply { setMargins(0, 0, sdp(4), 0) }
+            val btnPrev = makeBtn("<", "#242B38").apply {
+                layoutParams = LinearLayout.LayoutParams(sdp(28), sdp(30)).apply { setMargins(0, 0, sdp(2), 0) }
+            }
+            val valTv = TextView(this).apply {
+                text = initialRange
+                textSize = 11f * uiScale
+                typeface = Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor(colorHex))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val btnNext = makeBtn(">", "#242B38").apply {
+                layoutParams = LinearLayout.LayoutParams(sdp(28), sdp(30)).apply { setMargins(sdp(2), 0, 0, 0) }
+            }
+            btnPrev.setOnClickListener { valTv.text = onStep(-1) }
+            btnNext.setOnClickListener { valTv.text = onStep(1) }
+            row.addView(btnOn)
+            row.addView(btnAc)
+            row.addView(btnPrev)
+            row.addView(valTv)
+            row.addView(btnNext)
+            return row
+        }
+
         // --- CANAL 1 ---
         sidePanel.addView(makeSectionTitle("CANAL 1 (CH1)", "#00E676"))
         val btnCh1 = makeBtn("ON", "#166534")
         val btnCh1Ac = makeBtn("DC", "#1E3A2F")
-        val btnCh1Probe = makeBtn("250x", "#334155")
         scopeView.ch1Probe = 250f
-        sidePanel.addView(makeRow(btnCh1, btnCh1Ac, btnCh1Probe))
 
         fun formatVDiv(baseV: Float, probe: Float): String {
             val v = baseV * probe
@@ -258,6 +297,14 @@ class MainActivity : AppCompatActivity() {
             }
         )
         sidePanel.addView(ch1VRow)
+        sidePanel.addView(makeChannelTopRow(btnCh1, btnCh1Ac, rangeLabels[ch1RangeIdx], "#00E676") { dir ->
+            ch1RangeIdx = (ch1RangeIdx + dir).coerceIn(0, rangeLabels.size - 1)
+            scopeView.ch1Probe = rangeFactors[ch1RangeIdx]
+            (ch1VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe)
+            syncAttenuators()
+            scopeView.invalidate()
+            rangeLabels[ch1RangeIdx]
+        }, sidePanel.indexOfChild(ch1VRow))
 
         val ch1PosRow = makeStepperRow("Poz Y:", "0.00d", "#00E676",
             onPrev = { _ ->
@@ -277,9 +324,7 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeSectionTitle("CANAL 2 (CH2)", "#38BDF8"))
         val btnCh2 = makeBtn("ON", "#075985")
         val btnCh2Ac = makeBtn("DC", "#1B3147")
-        val btnCh2Probe = makeBtn("250x", "#334155")
         scopeView.ch2Probe = 250f
-        sidePanel.addView(makeRow(btnCh2, btnCh2Ac, btnCh2Probe))
 
         scopeView.ch2VDiv = vDivSteps[ch2VIdx]
         val ch2VRow = makeStepperRow("V/div:", formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe), "#38BDF8",
@@ -297,6 +342,14 @@ class MainActivity : AppCompatActivity() {
             }
         )
         sidePanel.addView(ch2VRow)
+        sidePanel.addView(makeChannelTopRow(btnCh2, btnCh2Ac, rangeLabels[ch2RangeIdx], "#38BDF8") { dir ->
+            ch2RangeIdx = (ch2RangeIdx + dir).coerceIn(0, rangeLabels.size - 1)
+            scopeView.ch2Probe = rangeFactors[ch2RangeIdx]
+            (ch2VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe)
+            syncAttenuators()
+            scopeView.invalidate()
+            rangeLabels[ch2RangeIdx]
+        }, sidePanel.indexOfChild(ch2VRow))
 
         val ch2PosRow = makeStepperRow("Poz Y:", "0.00d", "#38BDF8",
             onPrev = { _ ->
@@ -628,14 +681,6 @@ class MainActivity : AppCompatActivity() {
             btnCh1Ac.text = if (scopeView.ch1Ac) "AC" else "DC"
             usbReader.sendCommand(if (scopeView.ch1Ac) "1".toByteArray() else "0".toByteArray())
         }
-        btnCh1Probe.setOnClickListener {
-            ch1RangeIdx = (ch1RangeIdx + 1) % rangeLabels.size
-            scopeView.ch1Probe = rangeFactors[ch1RangeIdx]
-            btnCh1Probe.text = rangeLabels[ch1RangeIdx]
-            (ch1VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe)
-            syncAttenuators()
-            scopeView.invalidate()
-        }
 
         btnCh2.setOnClickListener {
             scopeView.ch2Enabled = !scopeView.ch2Enabled
@@ -647,14 +692,6 @@ class MainActivity : AppCompatActivity() {
             scopeView.ch2Ac = !scopeView.ch2Ac
             btnCh2Ac.text = if (scopeView.ch2Ac) "AC" else "DC"
             usbReader.sendCommand(if (scopeView.ch2Ac) "2".toByteArray() else "3".toByteArray())
-        }
-        btnCh2Probe.setOnClickListener {
-            ch2RangeIdx = (ch2RangeIdx + 1) % rangeLabels.size
-            scopeView.ch2Probe = rangeFactors[ch2RangeIdx]
-            btnCh2Probe.text = rangeLabels[ch2RangeIdx]
-            (ch2VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe)
-            syncAttenuators()
-            scopeView.invalidate()
         }
 
         btnTrigSrc.setOnClickListener {
