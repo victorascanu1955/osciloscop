@@ -68,8 +68,8 @@ class MainActivity : AppCompatActivity() {
     private var showMeasWindow = false
 
     private val vDivSteps = floatArrayOf(0.2f, 0.5f, 1.0f, 2.0f, 5.0f)
-    private var ch1VIdx = 4
-    private var ch2VIdx = 4
+    private var ch1VIdx = 2
+    private var ch2VIdx = 2
 
     private val tbLabels = arrayOf("20us", "50us", "100us", "200us", "500us", "1ms", "2ms", "5ms", "10ms")
     private val tbSecs = floatArrayOf(20e-6f, 50e-6f, 100e-6f, 200e-6f, 500e-6f, 1e-3f, 2e-3f, 5e-3f, 10e-3f)
@@ -233,18 +233,28 @@ class MainActivity : AppCompatActivity() {
         scopeView.ch1Probe = 250f
         sidePanel.addView(makeRow(btnCh1, btnCh1Ac, btnCh1Probe))
 
-        val ch1VRow = makeStepperRow("V/div:", "5.0V", "#00E676",
+        fun formatVDiv(baseV: Float, probe: Float): String {
+            val v = baseV * probe
+            return when {
+                v >= 1000f -> String.format("%.2fkV", v / 1000f)
+                v >= 10f -> String.format("%.0fV", v)
+                else -> String.format("%.1fV", v)
+            }
+        }
+
+        scopeView.ch1VDiv = vDivSteps[ch1VIdx]
+        val ch1VRow = makeStepperRow("V/div:", formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe), "#00E676",
             onPrev = { _ ->
                 if (ch1VIdx > 0) ch1VIdx--
                 scopeView.ch1VDiv = vDivSteps[ch1VIdx]
                 scopeView.invalidate()
-                "${vDivSteps[ch1VIdx]}V"
+                formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe)
             },
             onNext = { _ ->
                 if (ch1VIdx < vDivSteps.size - 1) ch1VIdx++
                 scopeView.ch1VDiv = vDivSteps[ch1VIdx]
                 scopeView.invalidate()
-                "${vDivSteps[ch1VIdx]}V"
+                formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe)
             }
         )
         sidePanel.addView(ch1VRow)
@@ -271,18 +281,19 @@ class MainActivity : AppCompatActivity() {
         scopeView.ch2Probe = 250f
         sidePanel.addView(makeRow(btnCh2, btnCh2Ac, btnCh2Probe))
 
-        val ch2VRow = makeStepperRow("V/div:", "5.0V", "#38BDF8",
+        scopeView.ch2VDiv = vDivSteps[ch2VIdx]
+        val ch2VRow = makeStepperRow("V/div:", formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe), "#38BDF8",
             onPrev = { _ ->
                 if (ch2VIdx > 0) ch2VIdx--
                 scopeView.ch2VDiv = vDivSteps[ch2VIdx]
                 scopeView.invalidate()
-                "${vDivSteps[ch2VIdx]}V"
+                formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe)
             },
             onNext = { _ ->
                 if (ch2VIdx < vDivSteps.size - 1) ch2VIdx++
                 scopeView.ch2VDiv = vDivSteps[ch2VIdx]
                 scopeView.invalidate()
-                "${vDivSteps[ch2VIdx]}V"
+                formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe)
             }
         )
         sidePanel.addView(ch2VRow)
@@ -621,6 +632,7 @@ class MainActivity : AppCompatActivity() {
             ch1RangeIdx = (ch1RangeIdx + 1) % rangeLabels.size
             scopeView.ch1Probe = rangeFactors[ch1RangeIdx]
             btnCh1Probe.text = rangeLabels[ch1RangeIdx]
+            (ch1VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch1VIdx], scopeView.ch1Probe)
             syncAttenuators()
             scopeView.invalidate()
         }
@@ -640,6 +652,7 @@ class MainActivity : AppCompatActivity() {
             ch2RangeIdx = (ch2RangeIdx + 1) % rangeLabels.size
             scopeView.ch2Probe = rangeFactors[ch2RangeIdx]
             btnCh2Probe.text = rangeLabels[ch2RangeIdx]
+            (ch2VRow.getChildAt(2) as? TextView)?.text = formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe)
             syncAttenuators()
             scopeView.invalidate()
         }
