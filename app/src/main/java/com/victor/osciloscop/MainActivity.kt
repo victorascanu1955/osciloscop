@@ -216,7 +216,7 @@ class MainActivity : AppCompatActivity() {
             isVerticalScrollBarEnabled = true
             setBackgroundColor(Color.parseColor("#131B2E"))
             layoutParams = LinearLayout.LayoutParams(
-                dp(236), LinearLayout.LayoutParams.MATCH_PARENT
+                sdp(236), LinearLayout.LayoutParams.MATCH_PARENT
             ).apply { setMargins(dp(6), 0, 0, 0) }
         }
 
@@ -827,6 +827,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val uiScale: Float
+        get() = if (resources.configuration.smallestScreenWidthDp >= 600) 1.30f else 1.0f
+
+    private fun sdp(v: Int): Int = dp((v * uiScale).toInt())
+
     private fun dp(v: Int): Int {
         return TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
@@ -836,20 +841,20 @@ class MainActivity : AppCompatActivity() {
     private fun makeSectionTitle(title: String, colorHex: String): TextView {
         return TextView(this).apply {
             text = title
-            textSize = 11f
+            textSize = 11f * uiScale
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor(colorHex))
-            setPadding(0, dp(6), 0, dp(2))
+            setPadding(0, sdp(6), 0, sdp(2))
         }
     }
 
     private fun makeMonoText(initial: String, colorHex: String): TextView {
         return TextView(this).apply {
             text = initial
-            textSize = 11f
+            textSize = 11f * uiScale
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor(colorHex))
-            setPadding(0, dp(1), 0, dp(1))
+            setPadding(0, sdp(1), 0, sdp(1))
         }
     }
 
@@ -885,24 +890,24 @@ class MainActivity : AppCompatActivity() {
         }
         val lbl = TextView(this).apply {
             text = label
-            textSize = 11f
+            textSize = 11f * uiScale
             setTextColor(Color.parseColor("#CBD5E1"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val btnPrev = makeBtn("<", "#242B38").apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(30)).apply { setMargins(dp(2), 0, dp(2), 0) }
+            layoutParams = LinearLayout.LayoutParams(sdp(34), sdp(30)).apply { setMargins(sdp(2), 0, sdp(2), 0) }
         }
         val valTv = TextView(this).apply {
             text = initialValue
-            textSize = 11f
+            textSize = 11f * uiScale
             typeface = Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(valueColorHex))
-            layoutParams = LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(sdp(64), LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         val btnNext = makeBtn(">", "#242B38").apply {
-            layoutParams = LinearLayout.LayoutParams(dp(34), dp(30)).apply { setMargins(dp(2), 0, 0, 0) }
+            layoutParams = LinearLayout.LayoutParams(sdp(34), sdp(30)).apply { setMargins(sdp(2), 0, 0, 0) }
         }
         attachAutoRepeat(btnPrev) { hold -> valTv.text = onPrev(hold) }
         attachAutoRepeat(btnNext) { hold -> valTv.text = onNext(hold) }
@@ -959,7 +964,7 @@ class MainActivity : AppCompatActivity() {
     private fun makeBtn(label: String, bgHex: String): Button {
         return Button(this).apply {
             text = label
-            textSize = 11f
+            textSize = 11f * uiScale
             isAllCaps = false
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor(bgHex))
@@ -967,11 +972,11 @@ class MainActivity : AppCompatActivity() {
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(sdp(8), sdp(5), sdp(8), sdp(5))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
+            ).apply { setMargins(sdp(2), sdp(1), sdp(2), sdp(1)) }
         }
     }
 
