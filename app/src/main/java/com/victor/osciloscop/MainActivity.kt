@@ -51,10 +51,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRun: Button
     private lateinit var btnSingle: Button
 
-    private val rangeLabels = arrayOf("5x", "20x", "100x", "250x")
-    private val rangeFactors = floatArrayOf(5f, 20f, 100f, 250f)
+    private val rangeLabels = arrayOf("5x", "19.8x", "107.6x", "271.7x")
+    private val rangeFactors = floatArrayOf(
+        5f,
+        1f + 4000f / (1000f * 270f / 1270f),
+        1f + 4000f / (1000f * 39f / 1039f),
+        1f + 4000f / (1000f * 15f / 1015f)
+    )
     private var ch1RangeIdx = 3
     private var ch2RangeIdx = 3
+
+    private var ch1Vref = UsbOscReader.VREF * 0.5f
+    private var ch2Vref = UsbOscReader.VREF * 0.5f
+    @Volatile private var lastRawFrame: OscFrame? = null
 
     private var ch1OvlUntilMs = 0L
     private var ch2OvlUntilMs = 0L
@@ -90,7 +99,7 @@ class MainActivity : AppCompatActivity() {
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
                     if (granted) {
                         isConnected = usbReader.connect()
-                        if (isConnected) syncHardware()
+                        if (isConnected) onHardwareConnected()
                     } else {
                         statusTv.text = "Permisiune USB refuzata"
                     }
@@ -98,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                     if (!isConnected && !isDemo) {
                         isConnected = usbReader.connect()
-                        if (isConnected) syncHardware()
+                        if (isConnected) onHardwareConnected()
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
@@ -270,7 +279,7 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeSectionTitle("CANAL 1 (CH1)", "#00E676"))
         val btnCh1 = makeBtn("ON", "#166534")
         val btnCh1Ac = makeBtn("DC", "#1E3A2F")
-        scopeView.ch1Probe = 250f
+        scopeView.ch1Probe = rangeFactors[ch1RangeIdx]
 
         fun formatVDiv(baseV: Float, probe: Float): String {
             val v = baseV * probe
@@ -324,7 +333,7 @@ class MainActivity : AppCompatActivity() {
         sidePanel.addView(makeSectionTitle("CANAL 2 (CH2)", "#38BDF8"))
         val btnCh2 = makeBtn("ON", "#075985")
         val btnCh2Ac = makeBtn("DC", "#1B3147")
-        scopeView.ch2Probe = 250f
+        scopeView.ch2Probe = rangeFactors[ch2RangeIdx]
 
         scopeView.ch2VDiv = vDivSteps[ch2VIdx]
         val ch2VRow = makeStepperRow("V/div:", formatVDiv(vDivSteps[ch2VIdx], scopeView.ch2Probe), "#38BDF8",
@@ -562,7 +571,7 @@ class MainActivity : AppCompatActivity() {
                 isDemo = false
                 btnDemo.text = "Demo: OFF"
                 isConnected = usbReader.connect()
-                if (isConnected) syncHardware()
+                if (isConnected) onHardwareConnected()
             }
         }
 
@@ -582,10 +591,10 @@ class MainActivity : AppCompatActivity() {
                         btnDemo.text = "Demo: OFF"
                         when (which) {
                             0 -> usbReader.connectWifi("192.168.4.1", 8888) {
-                                runOnUiThread { syncHardware() }
+                                runOnUiThread { onHardwareConnected() }
                             }
                             1 -> usbReader.connectWifi("192.168.0.200", 8888) {
-                                runOnUiThread { syncHardware() }
+                                runOnUiThread { onHardwareConnected() }
                             }
                             2 -> {
                                 val input = EditText(this).apply { setText("192.168.0.200:8888") }
@@ -598,7 +607,7 @@ class MainActivity : AppCompatActivity() {
                                         val host = parts.getOrNull(0)?.trim().orEmpty().ifEmpty { "192.168.4.1" }
                                         val port = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 8888
                                         usbReader.connectWifi(host, port) {
-                                            runOnUiThread { syncHardware() }
+                                            runOnUiThread { onHardwareConnected() }
                                         }
                                     }
                                     .setNegativeButton("Anuleaza", null)
@@ -625,7 +634,7 @@ class MainActivity : AppCompatActivity() {
                     isDemo = false
                     btnDemo.text = "Demo: OFF"
                     usbReader.connectWifi(host, port) {
-                        runOnUiThread { syncHardware() }
+                        runOnUiThread { onHardwareConnected() }
                     }
                 }
                 .setNegativeButton("Anuleaza", null)
@@ -743,6 +752,47 @@ class MainActivity : AppCompatActivity() {
         usbReader.sendCommand(c2.toByteArray())
     }
 
+    private fun onHardwareConnected() {
+        isConnected = true
+        syncHardware()
+        scheduleAutoZero()
+    }
+
+    private fun scheduleAutoZero() {
+        handler.postDelayed({ startAutoZero() }, 150L)
+    }
+
+    private fun startAutoZero() {
+        if (!isConnected) return
+        usbReader.sendCommand("zZ".toByteArray())
+        handler.postDelayed({ finishAutoZero() }, 200L)
+    }
+
+    private fun finishAutoZero() {
+        val f = lastRawFrame
+        if (f != null) {
+            val info = mutableListOf<String>()
+            if (f.ch1Pin.isNotEmpty()) {
+                val avg1 = f.ch1Pin.average().toFloat()
+                if (avg1 in 0.5f..2.8f) {
+                    ch1Vref = avg1
+                    info.add(String.format("CH1=%.3fV", avg1))
+                }
+            }
+            if (f.ch2Pin.isNotEmpty()) {
+                val avg2 = f.ch2Pin.average().toFloat()
+                if (avg2 in 0.5f..2.8f) {
+                    ch2Vref = avg2
+                    info.add(String.format("CH2=%.3fV", avg2))
+                }
+            }
+            if (info.isNotEmpty()) {
+                statusTv.text = "Auto-Zero OK: ${info.joinToString(", ")}"
+            }
+        }
+        syncHardware()
+    }
+
     private fun syncHardware() {
         usbReader.sendCommand(if (scopeView.ch1Ac) "1".toByteArray() else "0".toByteArray())
         usbReader.sendCommand(if (scopeView.ch2Ac) "2".toByteArray() else "3".toByteArray())
@@ -751,8 +801,7 @@ class MainActivity : AppCompatActivity() {
         sendGenCommand()
     }
 
-    private fun convertSamples(raw: FloatArray, isAc: Boolean, probe: Float): FloatArray {
-        val mid = UsbOscReader.VREF * 0.5f
+    private fun convertSamples(raw: FloatArray, isAc: Boolean, probe: Float, mid: Float): FloatArray {
         val dcOffset = if (isAc) 0f else mid
         return FloatArray(raw.size) { i -> (raw[i] - mid) * probe + dcOffset }
     }
@@ -812,11 +861,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun processFrame(frame: OscFrame) {
+        lastRawFrame = frame
         val nowMs = System.currentTimeMillis()
         if (frame.ch1Pin.any { it <= 0.03f || it >= 3.27f }) ch1OvlUntilMs = nowMs + 450L
         if (frame.ch2Pin.any { it <= 0.03f || it >= 3.27f }) ch2OvlUntilMs = nowMs + 450L
-        val ch1 = convertSamples(frame.ch1Pin, scopeView.ch1Ac, scopeView.ch1Probe)
-        val ch2 = convertSamples(frame.ch2Pin, scopeView.ch2Ac, scopeView.ch2Probe)
+        val ch1 = convertSamples(frame.ch1Pin, scopeView.ch1Ac, scopeView.ch1Probe, ch1Vref)
+        val ch2 = convertSamples(frame.ch2Pin, scopeView.ch2Ac, scopeView.ch2Probe, ch2Vref)
 
         var singleCaptured = false
         if (singleArmed) {
